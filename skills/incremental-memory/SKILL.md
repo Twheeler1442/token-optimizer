@@ -1,6 +1,6 @@
 ---
 name: incremental-memory
-description: Maintain compact project memory across turns. Use when asked to remember project decisions, correct previous context, optimize token usage, resume ongoing work, checkpoint a task, or hand off to another model.
+description: Maintain project decisions with Token Optimizer when asked to checkpoint, correct, recall or resume a specific project using incremental memory.
 ---
 
 # Incremental project memory

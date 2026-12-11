@@ -61,8 +61,9 @@ class Tests(unittest.TestCase):
 
     def test_invalid_edits(self):
         for changes in ({"facts.shoes":"red"},{"wrong":"test"},{"goal.x":"a"*501}):
-            with self.assertRaises(ValueError):
-                self.ask(changes)
+            result = self.ask(changes)
+            self.assertEqual(result["answer"], "OK")
+            self.assertTrue(result["warnings"])
         self.assertEqual(self.m.read(),(1,self.seed))
 
     def test_atomic(self):
@@ -83,7 +84,7 @@ class Tests(unittest.TestCase):
         response = mock.return_value.__enter__.return_value
         response.read.return_value = json.dumps(dict(content=[dict(type="text",text="a")],
             usage=dict(input_tokens=10,output_tokens=2,cache_read_input_tokens=3,cache_creation_input_tokens=1)))
-        self.assertEqual(request("anthropic","model","hi"),("a",(14,2,3,1)))
+        self.assertEqual(request("anthropic","model","hi"),("a",(14,2,3,1),None))
         response.read.return_value = json.dumps(dict(choices=[dict(message=dict(content="b"))],
             usage=dict(prompt_tokens=10,completion_tokens=2,prompt_tokens_details=dict(cached_tokens=3))))
-        self.assertEqual(request("openai","model","hi"),("b",(10,2,3,0)))
+        self.assertEqual(request("openai","model","hi"),("b",(10,2,3,0),None))

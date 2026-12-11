@@ -3,8 +3,8 @@ import json
 import os
 import sqlite3
 import sys
-from .memory import Memory, select, compact
-from .client import turn
+from .memory import Memory, MAX_ACTIVE, compact, select
+from .client import turn, prepare
 
 
 def demo():
@@ -27,7 +27,7 @@ def run():
     p.add_argument("-p", "--project", default="default")
     p.add_argument("--home", default=os.getenv("TOKEN_OPTIMIZER_HOME","~/.token-optimizer"))
     sub = p.add_subparsers(dest="cmd", required=True)
-    for name in ("show","patch","stats","demo"):
+    for name in ("show","patch","stats","demo","clear-last"):
         sub.add_parser(name)
     for name in ("remember","forget"):
         s = sub.add_parser(name)
@@ -37,17 +37,32 @@ def run():
     for name in ("ask","preview"):
         s = sub.add_parser(name)
         s.add_argument("question")
-        s.add_argument("--budget", type=int, default=2400)
+        s.add_argument("--budget", type=int, default=MAX_ACTIVE)
         s.add_argument("--include", action="append", default=[])
+        s.add_argument("--with-last", action="store_true", help="include the saved answer for this project")
         if name == "ask":
+            s.add_argument("--save-last", action="store_true", help="retain this answer for a future follow-up")
+            s.add_argument("--max-tokens", type=int, default=8192, help="answer token cap")
+            mode = s.add_mutually_exclusive_group()
+            mode.add_argument("--answer-only", action="store_true", help="skip memory extraction")
             s.add_argument("--provider", choices=["anthropic","openai"],default="anthropic")
             s.add_argument("--model", required=True)
-            s.add_argument("--apply", action="store_true",help="auto-apply validated model changes")
+            mode.add_argument("--apply", action="store_true",help="auto-apply validated model changes")
     a = p.parse_args()
     if a.cmd == "demo":
         return demo()
     store = Memory(a.home, a.project)
+    try:
+        return execute(a, store)
+    finally:
+        store.db.close()
+
+
+def execute(a, store):
     rev, entries = store.read()
+    if a.cmd == "clear-last":
+        store.cache()
+        return {"cleared": True}
     if a.cmd == "show":
         return dict(revision=rev, entries=entries)
     if a.cmd == "stats":
@@ -62,9 +77,11 @@ def run():
     if a.cmd == "forget":
         return dict(revision=store.patch(rev,{},[a.key]))
     if a.cmd == "preview":
-        ctx = select(entries, a.question,a.budget,a.include)
-        return dict(memory=ctx,memory_chars=len(compact(ctx)),latest_user_message=a.question)
-    return turn(store,a.question,a.provider,a.model,a.budget,a.include,a.apply)
+        _, payload = prepare(store, a.question, a.budget, a.include, a.with_last)
+        return dict(**payload, memory_chars=len(compact(payload["memory"])))
+    return turn(store,a.question,a.provider,a.model,a.budget,a.include,a.apply,
+                with_last=a.with_last, save_last=a.save_last, answer_only=a.answer_only,
+                max_tokens=a.max_tokens)
 
 
 def main():

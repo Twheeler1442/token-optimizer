@@ -1,10 +1,11 @@
 """Local single-user memory. No conversation transcript is stored."""
 import json
+import os
 import re
 import sqlite3
 from pathlib import Path
 
-KEY = re.compile(r"(goal|constraints|decisions|tasks|next|facts)\.[a-z0-9_.-]{1,70}")
+KEY = re.compile(r"(goal|constraints|decisions|tasks|next|facts)\.(?=.{1,70}$)[a-z0-9_-]+(?:\.[a-z0-9_-]+)*")
 MAX_ACTIVE = 4096
 
 
@@ -25,7 +26,7 @@ def validate(changes, remove):
             raise ValueError("values must be strings of 1–500 characters")
 
 
-def select(entries, question="", budget=2400, include=()):
+def select(entries, question="", budget=MAX_ACTIVE, include=()):
     """Always send active constraints. Rank optional facts by lexical overlap."""
     active = {k: v for k, v in entries.items() if not k.startswith("facts.")}
     if len(compact(active)) > budget:
@@ -58,7 +59,15 @@ class Memory:
             raise ValueError("use a lowercase project slug of 1–64 characters")
         folder = Path(folder).expanduser()
         folder.mkdir(mode=0o700, parents=True, exist_ok=True)
-        self.db = sqlite3.connect(folder / (project + ".sqlite3"))
+        path = folder / (project + ".sqlite3")
+        flags = os.O_CREAT | os.O_RDWR | getattr(os, "O_NOFOLLOW", 0)
+        fd = os.open(path, flags, 0o600)
+        try:
+            if os.name == "posix":
+                os.fchmod(fd, 0o600)
+        finally:
+            os.close(fd)
+        self.db = sqlite3.connect(path)
         self.db.execute("PRAGMA secure_delete=ON")
         self.db.executescript("""
             CREATE TABLE IF NOT EXISTS records(k TEXT PRIMARY KEY, v TEXT, updated INTEGER);
@@ -68,7 +77,18 @@ class Memory:
                 id INTEGER PRIMARY KEY, provider TEXT, model TEXT, chars INTEGER,
                 input_tokens INTEGER, output_tokens INTEGER, cache_read INTEGER,
                 cache_write INTEGER, applied INTEGER DEFAULT 0);
+            CREATE TABLE IF NOT EXISTS followup(id INTEGER PRIMARY KEY, answer TEXT);
         """)
+
+    def last(self):
+        row = self.db.execute("SELECT answer FROM followup WHERE id=1").fetchone()
+        return row[0] if row else None
+
+    def cache(self, answer=None):
+        with self.db:
+            self.db.execute("DELETE FROM followup")
+            if answer:
+                self.db.execute("INSERT INTO followup VALUES(1,?)", (answer,))
 
     def read(self):
         rows = self.db.execute("SELECT rev,k,v FROM version LEFT JOIN records ON 1 ORDER BY k").fetchall()
@@ -87,13 +107,15 @@ class Memory:
             if len(new) > 1000:
                 raise ValueError("project exceeds 1000 keys")
             select(new, budget=MAX_ACTIVE)
+            if remove:
+                self.db.execute("DELETE FROM followup")
             if old != new:
                 rev += 1
                 self.db.executemany("DELETE FROM records WHERE k=?", [(k,) for k in remove])
                 self.db.executemany("INSERT OR REPLACE INTO records VALUES(?,?,?)",
                                     [(k, v, rev) for k, v in changes.items() if old.get(k) != v])
                 self.db.execute("UPDATE version SET rev=?", (rev,))
-            if call_id is not None:
+            if call_id is not None and old != new:
                 self.db.execute("UPDATE usage SET applied=1 WHERE id=?", (call_id,))
         return rev
 

@@ -1,10 +1,13 @@
 [build-system]
-requires = ["setuptools>=61"]
+requires = ["setuptools>=77.0.3"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "incremental-token-optimizer"
-version = "0.1.0"
+version = "0.2.0"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
 description = "Bounded project memory for stateless LLM calls"
 requires-python = ">=3.10"
 dependencies = []
