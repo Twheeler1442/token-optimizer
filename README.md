@@ -2,7 +2,20 @@
 
 A Python CLI and Claude skill for carrying project decisions across conversations. By default each request contains instructions, selected project memory and the latest question. The wrapper never appends a chat transcript. A correction replaces the affected key in SQLite.
 
-## Try it offline
+## Use it without installing the CLI
+
+Pick one option. Both use identical instructions. No Python, API key or database needed.
+
+- **Claude custom skill** — [Download token-optimizer.zip](standalone/token-optimizer.zip?raw=true). Upload the intact ZIP through Customize → Skills, enable it, then say “Use Token Optimizer for this project.”
+- **Any chat model** — [Open the plain-text prompt](standalone/Token_Optimizer_Prompt.txt). Copy its contents into a chat or project instructions. Add your task below the prompt.
+
+For a short handoff, type **Checkpoint**. In a fresh chat, enable the skill or paste the instructions again, type **Resume**, and paste the block. Bring along any files needed for the next step. A new chat with just the checkpoint avoids copying the old transcript. Neither format can control the chat host's automatic context or guarantee persistent memory.
+
+Quick check: start with “Weekly CSV on Friday using PostgreSQL.” Then say “Change the database to SQLite. Checkpoint.” The checkpoint should keep Friday and CSV, use SQLite, and avoid claiming the migration ran.
+
+Maintainers can edit the text prompt and run `python standalone/build.py` to regenerate the matching SKILL.md and upload ZIP.
+
+## Try the CLI offline
 
 Python 3.10+ and the standard library are enough to run from a checkout.
 
@@ -77,7 +90,7 @@ The default memory budget is 4,096 serialized Unicode characters. It excludes th
 
 Stats aggregates provider-reported input and output tokens by model, including cache reads and writes in the input total. Do not add the cache columns again. Calls counts provider requests. Accepted counts model patches that actually changed memory starting in v0.2. Existing statistics are retained. Usage can be recorded even if a returned patch fails validation. No cost savings are assumed.
 
-## Claude skill
+## CLI-integrated Claude skill
 
 Copy [skills/incremental-memory](skills/incremental-memory) into a trusted project's .claude/skills/ directory for Claude Code. Install this CLI where the agent can access it. For a surface that accepts skill archives, zip the incremental-memory directory with SKILL.md inside it. A hosted skill cannot access a laptop database without a configured integration. The skill provides instructions only. Use the CLI's ask command for control over the actual API payload.
 
